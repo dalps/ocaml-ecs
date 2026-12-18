@@ -32,10 +32,6 @@ type 'a query += Health : Health.t query
 let table : ('a query, 'a) Hashtbl.t = Hashtbl.create 99
 let list : ('a query * 'a) list = [ (Health, { hp = 0 }) ]
 
-module Table = Hmap.Make (struct
-  type 'a t = 'a query
-end)
-
 (* module Table = Map.Make (struct
   type t = int query
 
@@ -55,16 +51,16 @@ let _ =
   | Health -> q2
   | c -> c
 
-let _ =
+(* let _ =
   let open Table in
   let table : Table.t = Table.empty in
   Table.add (Key.create Health) { hp = 0 } table |> ignore;
-  Table.add (Key.create Sprite) { pos = (1, 1); size = 0 } table
+  Table.add (Key.create Sprite) { pos = (1, 1); size = 0 } table *)
 
-module Render (W : WORLD) = struct
+(* module Render (W : WORLD) = struct
   let sprites = W.query Sprite
   let update (dt : int) = W.iterate (fun sprite e -> ()) query
-end
+end *)
 (*
 export class Render {
   sprites: Query;
