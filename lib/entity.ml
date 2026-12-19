@@ -25,8 +25,8 @@ let rec get_ : type a. a query -> t -> a option =
 
 let get = get_
 
-let add (type a) (q : a cid) (v : a) (e : t) : unit =
-  Table.add (Component.of_cid q) v e.components
+let add (type a) (q : a Component.t) (v : a) (e : t) : unit =
+  Table.add q v e.components
 
 let remove (type a) (q : a Component.t) (e : t) : unit =
   Table.remove q e.components

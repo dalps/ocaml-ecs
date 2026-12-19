@@ -1,6 +1,7 @@
 (* Components are implemented as type identifiers. Reference: the [Type] module of the standard library. *)
 
 open Utils
+module Constr = Obj.Extension_constructor
 
 type (_, _) eq = Equal : ('a, 'a) eq
 type _ cid = ..
@@ -10,7 +11,7 @@ module type COMPONENT = sig
   type t
   type _ cid += Id : t cid
 
-  val uid : Obj.Extension_constructor.t
+  val uid : Constr.t
 end
 
 module Component = struct
@@ -21,7 +22,7 @@ module Component = struct
       type t = a
       type _ cid += Id : t cid
 
-      let uid = Obj.Extension_constructor.of_val Id
+      let uid = Constr.of_val Id
     end in
     (module C : COMPONENT with type t = a)
 
@@ -30,7 +31,7 @@ module Component = struct
       type t = a
       type _ cid += Id : t cid (* trap: creating a new id *)
 
-      let uid = Obj.Extension_constructor.of_val constr
+      let uid = Constr.of_val constr
     end in
     (module C : COMPONENT with type t = a)
 
@@ -46,13 +47,13 @@ module Component = struct
   let unify_cid (type c d) (constr : c cid) ((module D) : d t) :
       (c, d) eq option =
     match constr with
-    | D.Id -> log "[unify_cid] \x1b[1;32mOK\x1b[0m"; Some Equal
+    | D.Id ->
+        log "[unify_cid] \x1b[1;32mOK\x1b[0m";
+        Some Equal
     | _ ->
         log "[unify_cid] \x1b[1;31mFAIL\x1b[0m";
         None
 end
-
-module Constr = Obj.Extension_constructor
 
 module Key = struct
   type t = V : 'a Component.t -> t
@@ -61,7 +62,7 @@ module Key = struct
   (* let equal = ( = ) *)
   (* let equal (V c) (V d) = Component.unify c d |> O.is_some *)
   let equal (V (module C)) (V (module D)) =
-    let open Obj.Extension_constructor in
+    let open Constr in
     let c_id = id C.uid in
     let c_name = name C.uid in
     let d_id = id D.uid in
@@ -70,7 +71,7 @@ module Key = struct
     Int.equal c_id d_id
 
   (* let hash = Hashtbl.hash *)
-  let hash (V (module C)) = CCHash.int (Obj.Extension_constructor.id C.uid)
+  let hash (V (module C)) = CCHash.int (Constr.id C.uid)
 end
 
 module Table = struct
@@ -97,7 +98,9 @@ module Table = struct
     | B (q', v) -> (
         log "[find_constr] found %s, unifying..."
           (Constr.of_val q |> Constr.name);
-        match Component.unify_cid q q' with Some Equal -> Some v | None -> None)
+        match Component.unify_cid q q' with
+        | Some Equal -> Some v
+        | None -> None)
 
   let add (type a) (k : a Component.t) (v : a) (h : t) =
     T.add h (V k) (B (k, v))
@@ -122,9 +125,11 @@ Ideal:
 Position & Health
 *)
 
-let rec ( & ) q1 q2 = Seq (q1, q2)
-and ( + ) q1 q2 = Alt (q1, q2)
-and ( ~! ) c = Cid c
+let ( & ) q1 q2 = Seq (q1, q2)
+let ( / ) q1 q2 = Alt (q1, q2)
+let ( * ) c d = Seq (Cid c, Cid d)
+let ( + ) c d = Alt (Cid c, Cid d)
+let ( ~! ) c = Cid c
 (* and ( ?! ) (type a) (constr : a cid) = Cid (Component.of_cid constr) *)
 
 let rec pp : type a. Format.formatter -> a query -> unit =
