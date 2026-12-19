@@ -1,17 +1,29 @@
-(** Components are implemented as type identifiers based on the {{:https://github.com/ocaml/ocaml/blob/trunk/stdlib/type.ml} [Type.Id]} module of the standard library. *)
+(** Components are implemented as type identifiers following the representation
+    of {{:https://github.com/ocaml/ocaml/blob/trunk/stdlib/type.ml} [Type.Id]}
+    in the standard library. *)
 
 open Utils
-module Constr = Obj.Extension_constructor
+
+module Constr = struct
+  include Obj.Extension_constructor
+
+  let equal c d =
+    let c_id = id c in
+    let d_id = id d in
+    Int.equal c_id d_id
+
+  let pp out t = pf out "%s:%d" (name t) (id t)
+end
 
 let log = log ~debug:false
 
 type (_, _) eq = Equal : ('a, 'a) eq
-type _ cid = ..
+type _ query = ..
 
 (** A component is a module that extends the [query] extensible variant type. *)
 module type COMPONENT = sig
   type t
-  type _ cid += Id : t cid
+  type _ query += Id : t query
 
   val uid : Constr.t
 end
@@ -22,16 +34,16 @@ module Component = struct
   let make (type a) () : a t =
     let module C = struct
       type t = a
-      type _ cid += Id : t cid
+      type _ query += Id : t query
 
-      let uid = Constr.of_val Id
+      let uid = [%extension_constructor Id]
     end in
     (module C : COMPONENT with type t = a)
 
-  let of_cid (type a) (constr : a cid) =
+  let of_cid (type a) (constr : a query) =
     let module C = struct
       type t = a
-      type _ cid += Id : t cid (* trap: creating a new id *)
+      type _ query += Id : t query
 
       let uid = Constr.of_val constr
     end in
@@ -46,7 +58,7 @@ module Component = struct
       =
     match C.Id with D.Id -> Some Equal | _ -> None
 
-  let unify_cid (type c d) (constr : c cid) ((module D) : d t) :
+  let unify_cid (type c d) (constr : c query) ((module D) : d t) :
       (c, d) eq option =
     let log s = log ~src:"unify_cid" s in
     match constr with
@@ -61,17 +73,10 @@ end
 module Key = struct
   type t = V : 'a Component.t -> t
 
-  (* let equal (V (module C)) (V (module D)) = C.Id = D.Id *)
-  (* let equal = ( = ) *)
-  (* let equal (V c) (V d) = Component.unify c d |> O.is_some *)
   let equal (V (module C)) (V (module D)) =
     let open Constr in
-    let c_id = id C.uid in
-    let c_name = name C.uid in
-    let d_id = id D.uid in
-    let d_name = name D.uid in
-    log "%s:%d vs %s:%d" c_name c_id d_name d_id;
-    Int.equal c_id d_id
+    log "%a vs %a" pp C.uid pp D.uid;
+    equal C.uid D.uid
 
   (* let hash = Hashtbl.hash *)
   let hash (V (module C)) = CCHash.int (Constr.id C.uid)
@@ -97,7 +102,7 @@ module Table = struct
        OCaml syntax}.
 
       This method enables the more elegant constructor syntax for queries. *)
-  let find_constr : type a. a cid -> t -> a option =
+  let find_constr : type a. a query -> t -> a option =
    fun c h ->
     let log s = log ~src:"find_constr" s in
     log "looking for %s" (Constr.of_val c |> Constr.name);
@@ -119,18 +124,21 @@ module Table = struct
   let size (h : t) = T.length h
 end
 
-type _ cid +=
-  | Seq : 'a cid * 'b cid -> ('a * 'b) cid
-  | Alt : 'a cid * 'b cid -> ('a, 'b) Either.t cid
-  | Com : 'a Component.t -> 'a cid
+type _ query +=
+  | Seq : 'a query * 'b query -> ('a * 'b) query
+  | Alt : 'a query * 'b query -> ('a, 'b) Either.t query
+  | Com : 'a Component.t -> 'a query
 
-let ( & ) q1 q2 = Seq (q1, q2)
-let ( / ) q1 q2 = Alt (q1, q2)
-
-type 'a query = 'a cid
+module Build = struct
+  let ( & ) q1 q2 = Seq (q1, q2)
+  let ( * ) q1 q2 = Seq (q1, q2)
+  let ( / ) q1 q2 = Alt (q1, q2)
+  let ( ! ) c = Com c
+end
 
 let rec pp : type a. Format.formatter -> a query -> unit =
  fun out -> function
   | Seq (q, p) -> pf out "%a & %a" pp q pp p
   | Alt (q, p) -> pf out "%a / %a" pp q pp p
-  | _ -> pf out "."
+  | Com c -> pf out "(module _)"
+  | c -> pf out "%a" Constr.pp (Constr.of_val c)

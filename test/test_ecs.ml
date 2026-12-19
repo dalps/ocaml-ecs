@@ -11,22 +11,21 @@ module Sprite = Component.Make (struct
   type t = sprite
 end)
 
-type _ cid += Sprite = Sprite.Id
+type _ query += Sprite = Sprite.Id
 
 module Health = Component.Make (struct
   type t = health
 end)
 
-type _ cid += Health = Health.Id
+type _ query += Health = Health.Id
 
 module MyWorld = World.Make ()
 
 let e1 = MyWorld.create_entity ()
 let e2 = MyWorld.create_entity ()
 
-(* let%query q1 = Sprite & Health & Health in *)
-(* let q1 = [%comp Sprite & Health & Health] in *)
-(* let q1 = [%comp Sprite] & [%comp Health] & [%comp Health] in *)
+open Query.Build
+
 let q1 = Sprite & Health
 let q2 = Health
 
@@ -38,6 +37,9 @@ let query_health () =
     q2
 
 let%expect_test "create and query two entities about two components" =
+  (* log "q1: %a" pp q1;
+  log "q2: %a" pp q2; *)
+
   Entity.add (module Sprite) { pos = (0, 0); size = 10 } e1;
   Entity.add (module Health) { hp = 5 } e1;
 
