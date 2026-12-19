@@ -1,4 +1,4 @@
-(* Components are implemented as type identifiers. Reference: the [Type] module of the standard library. *)
+(** Components are implemented as type identifiers based on the {{:https://github.com/ocaml/ocaml/blob/trunk/stdlib/type.ml} [Type.Id]} module of the standard library. *)
 
 open Utils
 module Constr = Obj.Extension_constructor
@@ -83,6 +83,7 @@ module Table = struct
   type binding = B : 'a Component.t * 'a -> binding
   type t = binding T.t
 
+  (** Look for the value a component. *)
   let find : type a. a Component.t -> t -> a option =
    fun q h ->
     match T.find h (V q) with
@@ -90,18 +91,24 @@ module Table = struct
     | B (q', v) -> (
         match Component.unify q q' with Some Equal -> Some v | None -> None)
 
+  (** Like [find] but the component module [C] is referred to by a variant of
+      the extensible type [cid] that is bound to [C.Id]. It is powered by
+      {{:https://ocaml.org/manual/5.5/extensiblevariants.html#constr-def} this
+       OCaml syntax}.
+
+      This method enables the more elegant constructor syntax for queries. *)
   let find_constr : type a. a cid -> t -> a option =
-   fun q h ->
+   fun c h ->
     let log s = log ~src:"find_constr" s in
-    log "looking for %s" (Constr.of_val q |> Constr.name);
-    let k = Component.of_cid q in
+    log "looking for %s" (Constr.of_val c |> Constr.name);
+    let k = Component.of_cid c in
     match T.find h (V k) with
     | exception Not_found ->
         log "failed";
         None
     | B (q', v) -> (
-        log "found %s, unifying..." (Constr.of_val q |> Constr.name);
-        match Component.unify_cid q q' with
+        log "found %s, unifying..." (Constr.of_val c |> Constr.name);
+        match Component.unify_cid c q' with
         | Some Equal -> Some v
         | None -> None)
 
@@ -115,25 +122,14 @@ end
 type _ query =
   | Seq : 'a query * 'b query -> ('a * 'b) query
   | Alt : 'a query * 'b query -> ('a, 'b) Either.t query
+  | Com : 'a Component.t -> 'a query
   | Cid : 'a cid -> 'a query
-
-(* todo: come up with a way to translate a [cid] constructor to the respective [Component.t] module, so to avoid the (module ..) syntax and use more elegant constructor names in queries. e.g.:
-
-Now:
-
-Cid (module Position) & Cid (module Health)
-
-Ideal:
-
-Position & Health
-*)
 
 let ( & ) q1 q2 = Seq (q1, q2)
 let ( / ) q1 q2 = Alt (q1, q2)
 let ( * ) c d = Seq (Cid c, Cid d)
 let ( + ) c d = Alt (Cid c, Cid d)
 let ( ~! ) c = Cid c
-(* and ( ?! ) (type a) (constr : a cid) = Cid (Component.of_cid constr) *)
 
 let rec pp : type a. Format.formatter -> a query -> unit =
  fun out -> function
