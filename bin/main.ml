@@ -2,15 +2,20 @@ open Ecs
 open Query
 open Utils
 
-module Sprite = struct
-  type t = { pos : int * int; size : int }
-  type _ cid += Id : t cid
-end
+type sprite = { pos : int * int; size : int }
+type health = { hp : int }
 
-module Health = struct
-  type t = { hp : int }
-  type _ cid += Id : t cid
-end
+module Sprite = Component.Make (struct
+  type t = sprite
+end)
+
+type _ cid += Sprite = Sprite.Id
+
+module Health = Component.Make (struct
+  type t = health
+end)
+
+type _ cid += Health = Health.Id
 
 (* Let's define new components by extending the query type. Conceptually, we're adding a new column to the component table of every entity. *)
 
@@ -19,30 +24,32 @@ module MyWorld = World.Make ()
 let () =
   let e1 = MyWorld.create_entity () in
 
-  Entity.add (module Sprite) { pos = (0, 0); size = 10 } e1;
-  Entity.add (module Health) { hp = 5 } e1;
+  Entity.add Sprite { pos = (0, 0); size = 10 } e1;
+  Entity.add Health Health.{ hp = 5 } e1;
 
   log "e1 has %d components" (Entity.size e1);
 
   let e2 = MyWorld.create_entity () in
-  Entity.add (module Health) { hp = 3 } e2;
+  Entity.add Health { hp = 3 } e2;
 
   log "e2 has %d components" (Entity.size e2);
 
   log "there are %d entities" (World.EntitySet.cardinal MyWorld.w.entities);
 
-  let q1 = Cid (module Sprite) & Cid (module Health) in
+  (* let%query q1 = Sprite & Health & Health in *)
+  (* let q1 = [%comp Sprite & Health & Health] in *)
+  (* let q1 = [%comp Sprite] & [%comp Health] & [%comp Health] in *)
+  let q1 = ~!Sprite & ~!Health in
   MyWorld.Q.iterate
     (fun e (Sprite.{ pos = x, y; size }, h) ->
-      log "entity %d is at (%d,%d) and has %d health points." e.eid x y
-        h.Health.hp)
+      log "entity %d is at (%d,%d) and has %d health points." e.eid x y h.hp)
     q1;
 
-  let q2 = Cid (module Health) in
+  let q2 = ~!Health in
   MyWorld.Q.iterate
     (fun e h ->
       log "entity %d: %s" e.eid
-        (L.init h.Health.hp (fun _ -> spr "\u{2665}") |> String.concat ""))
+        (L.init h.hp (fun _ -> spr "\u{2665}") |> String.concat ""))
     q2;
 
   let s1 = MyWorld.Q.subset q1 in
