@@ -119,17 +119,15 @@ module Table = struct
   let size (h : t) = T.length h
 end
 
-type _ query =
-  | Seq : 'a query * 'b query -> ('a * 'b) query
-  | Alt : 'a query * 'b query -> ('a, 'b) Either.t query
-  | Com : 'a Component.t -> 'a query
-  | Cid : 'a cid -> 'a query
+type _ cid +=
+  | Seq : 'a cid * 'b cid -> ('a * 'b) cid
+  | Alt : 'a cid * 'b cid -> ('a, 'b) Either.t cid
+  | Com : 'a Component.t -> 'a cid
 
 let ( & ) q1 q2 = Seq (q1, q2)
 let ( / ) q1 q2 = Alt (q1, q2)
-let ( * ) c d = Seq (Cid c, Cid d)
-let ( + ) c d = Alt (Cid c, Cid d)
-let ( ~! ) c = Cid c
+
+type 'a query = 'a cid
 
 let rec pp : type a. Format.formatter -> a query -> unit =
  fun out -> function

@@ -24,7 +24,7 @@ let rec run_query : type a. a query -> t -> a option =
           | None -> None)
       end
   | Com q -> Table.find q e.components
-  | Cid c -> Table.find_constr c e.components
+  | c -> Table.find_constr c e.components
 
 let get = run_query
 

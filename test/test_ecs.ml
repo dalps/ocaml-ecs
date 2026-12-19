@@ -27,8 +27,8 @@ let e2 = MyWorld.create_entity ()
 (* let%query q1 = Sprite & Health & Health in *)
 (* let q1 = [%comp Sprite & Health & Health] in *)
 (* let q1 = [%comp Sprite] & [%comp Health] & [%comp Health] in *)
-let q1 = ~!Sprite & ~!Health
-let q2 = ~!Health
+let q1 = Sprite & Health
+let q2 = Health
 
 let query_health () =
   MyWorld.Q.iterate
