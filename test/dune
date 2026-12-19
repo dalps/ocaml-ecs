@@ -1,3 +1,7 @@
-(test
- (name test_ocaml_ecs)
- (libraries containers ecs))
+(library
+ (inline_tests)
+ (preprocess
+  (pps ppx_expect ppx_inline_test))
+ (name test_ecs)
+ (libraries ecs)
+ (flags -w -10))

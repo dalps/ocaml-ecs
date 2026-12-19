@@ -1,3 +1,4 @@
 (library
+ (public_name ecs)
  (name ecs)
- (libraries containers hmap))
+ (libraries containers))

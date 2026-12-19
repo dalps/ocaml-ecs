@@ -3,6 +3,8 @@
 open Utils
 module Constr = Obj.Extension_constructor
 
+let log = log ~debug:false
+
 type (_, _) eq = Equal : ('a, 'a) eq
 type _ cid = ..
 
@@ -46,12 +48,13 @@ module Component = struct
 
   let unify_cid (type c d) (constr : c cid) ((module D) : d t) :
       (c, d) eq option =
+    let log s = log ~src:"unify_cid" s in
     match constr with
     | D.Id ->
-        log "[unify_cid] \x1b[1;32mOK\x1b[0m";
+        log "\x1b[32mOK\x1b[0m";
         Some Equal
     | _ ->
-        log "[unify_cid] \x1b[1;31mFAIL\x1b[0m";
+        log "\x1b[31mFAIL\x1b[0m";
         None
 end
 
@@ -89,15 +92,15 @@ module Table = struct
 
   let find_constr : type a. a cid -> t -> a option =
    fun q h ->
-    log "[find_constr] looking for %s" (Constr.of_val q |> Constr.name);
+    let log s = log ~src:"find_constr" s in
+    log "looking for %s" (Constr.of_val q |> Constr.name);
     let k = Component.of_cid q in
     match T.find h (V k) with
     | exception Not_found ->
-        log "[find_constr] failed";
+        log "failed";
         None
     | B (q', v) -> (
-        log "[find_constr] found %s, unifying..."
-          (Constr.of_val q |> Constr.name);
+        log "found %s, unifying..." (Constr.of_val q |> Constr.name);
         match Component.unify_cid q q' with
         | Some Equal -> Some v
         | None -> None)
