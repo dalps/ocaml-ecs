@@ -1,4 +1,5 @@
 (executable
  (public_name ocaml-ecs)
  (name main)
- (libraries ecs))
+ (libraries ecs)
+ (flags -w -10))
