@@ -132,7 +132,7 @@ module Query = struct
     let ( & ) q1 q2 = Seq (q1, q2)
     let ( * ) q1 q2 = Seq (q1, q2)
     let ( / ) q1 q2 = Alt (q1, q2)
-    let ( ! ) c = Com c
+    let ( ~! ) c = Com c
   end
 
   let rec pp : type a. Format.formatter -> a query -> unit =
@@ -142,7 +142,12 @@ module Query = struct
     | Com c -> pf out "(module _)"
     | c -> pf out "%a" Constr.pp (Constr.of_val c)
 
-  (** [run q t] runs the component query [q] of type ['a query] on an association table [t] and returns some data of type ['a] if [t] binds the combination of components indicated by [q], [None] otherwise. *)
+  (* type[@component] a = int *)
+  (* type%component a = int *)
+
+  (** [run q t] runs the component query [q] of type ['a query] on an
+      association table [t] and returns some data of type ['a] if [t] binds the
+      combination of components indicated by [q], [None] otherwise. *)
   let rec run : type a. a query -> Table.t -> a option =
    fun q e ->
     let open O in

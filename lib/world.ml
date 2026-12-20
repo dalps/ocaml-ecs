@@ -28,6 +28,9 @@ module Make () = struct
   let iterate (f : E.t -> 'a -> unit) (q : 'a query) =
     Es.iter (fun e -> E.get q e |> O.iter (f e)) w.entities
 
+  let ( let$ ) (type a) (q : a query) (f : E.t * a -> unit) =
+    iterate (CCFun.curry f) q
+
   (** Returns the subset of entities that match the given query. *)
   let subset (q : 'a query) : Es.t = Es.filter (E.get q >> O.is_some) w.entities
 end
