@@ -1,5 +1,5 @@
-open Query
 open Utils
+open Component
 module EntitySet = CCSet.Make (Entity)
 module E = Entity
 module Es = EntitySet
@@ -20,17 +20,14 @@ module Make () = struct
   let w = create ()
   let create_entity () = create_entity w
 
-  module Q = struct
-    let fold (f : 'acc -> E.t -> 'a -> unit) (acc : 'acc) (q : 'a query) =
-      Es.fold
-        (fun e acc -> E.get q e |> O.map_or ~default:acc (f acc e))
-        w.entities
+  let fold (f : 'acc -> E.t -> 'a -> unit) (acc : 'acc) (q : 'a query) =
+    Es.fold
+      (fun e acc -> E.get q e |> O.map_or ~default:acc (f acc e))
+      w.entities
 
-    let iterate (f : E.t -> 'a -> unit) (q : 'a query) =
-      Es.iter (fun e -> E.get q e |> O.iter (f e)) w.entities
+  let iterate (f : E.t -> 'a -> unit) (q : 'a query) =
+    Es.iter (fun e -> E.get q e |> O.iter (f e)) w.entities
 
-    (** Returns the subset of entities that match the given query. *)
-    let subset (q : 'a query) : Es.t =
-      Es.filter (E.get q >> O.is_some) w.entities
-  end
+  (** Returns the subset of entities that match the given query. *)
+  let subset (q : 'a query) : Es.t = Es.filter (E.get q >> O.is_some) w.entities
 end
