@@ -1,36 +1,56 @@
 open Utils
 open Component
-module EntitySet = CCSet.Make (Entity)
+module EntitySet = Set.Make (Entity)
 module E = Entity
-module Es = EntitySet
+module ESet = EntitySet
 
-type t = { mutable entities : EntitySet.t; id_ref : int ref }
+module type WORLD = sig
+  val create_entity : unit -> Entity.t
+  (** Instantiate a new empty entity. *)
 
-let create () : t = { entities = EntitySet.empty; id_ref = ref 0 }
+  val size : unit -> int
+  (** Get the current number of entities. *)
 
-(* The world is responsible for managing entity IDs. *)
-let create_entity w : E.t =
-  let id = !(w.id_ref) in
-  incr w.id_ref;
-  let e = E.create id in
-  w.entities <- Es.add e w.entities;
-  e
+  val fold : ('acc -> Entity.t -> 'a -> 'acc) -> 'acc -> 'a query -> 'acc
+  (** Fold over the entities that satisfy the query. *)
 
-module Make () = struct
-  let w = create ()
-  let create_entity () = create_entity w
+  val iterate : (Entity.t -> 'a -> unit) -> 'a query -> unit
+  (** Iterate a function on the entities that satisfy the query. The function is
+      provided the entity and the result of the query. *)
 
-  let fold (f : 'acc -> E.t -> 'a -> unit) (acc : 'acc) (q : 'a query) =
-    Es.fold
+  val ( let$ ) : 'a query -> (Entity.t * 'a -> unit) -> unit
+  (** Binding operator for [iterate]. Usage example:
+      {[
+      let$ e, (h, sprite) = Health & Sprite in
+      h.hp <- h.hp - 1;
+      knockback sprite
+      ]} *)
+
+  val subset : 'a query -> EntitySet.t
+  (** Get the current subset of entities that satisfy the query. *)
+end
+
+module Make () : WORLD = struct
+  let uid =
+    let r = ref (-1) in
+    fun () ->
+      incr r;
+      !r
+
+  let entities = ref EntitySet.empty
+
+  let create_entity () : E.t =
+    let e = E.create (uid ()) in
+    entities := ESet.add e !entities;
+    e
+
+  let fold f acc q =
+    ESet.fold
       (fun e acc -> E.get q e |> O.map_or ~default:acc (f acc e))
-      w.entities
+      !entities acc
 
-  let iterate (f : E.t -> 'a -> unit) (q : 'a query) =
-    Es.iter (fun e -> E.get q e |> O.iter (f e)) w.entities
-
-  let ( let$ ) (type a) (q : a query) (f : E.t * a -> unit) =
-    iterate (CCFun.curry f) q
-
-  (** Returns the subset of entities that match the given query. *)
-  let subset (q : 'a query) : Es.t = Es.filter (E.get q >> O.is_some) w.entities
+  let iterate f q = ESet.iter (fun e -> E.get q e |> O.iter (f e)) !entities
+  let ( let$ ) q f = iterate (CCFun.curry f) q
+  let subset q = ESet.filter (E.get q >> O.is_some) !entities
+  let size () = ESet.cardinal !entities
 end

@@ -67,7 +67,7 @@ let%expect_test "create and query two entities about two components" =
   Entity.add (module Health) { hp = 3 } e2;
 
   log "e2 has %d components" (Entity.size e2);
-  log "there are %d entities" (World.EntitySet.cardinal MyWorld.w.entities);
+  log "there are %d entities" (MyWorld.size ());
 
   query_sprite ();
   query_health ();
@@ -78,8 +78,7 @@ let%expect_test "create and query two entities about two components" =
   let s2 = MyWorld.subset q2 in
   log "length of q2: %d entities" (World.EntitySet.cardinal s2);
 
-  log "there are still %d entities"
-    (World.EntitySet.cardinal MyWorld.w.entities);
+  log "there are still %d entities" (MyWorld.size ());
 
   log "removing health component from both entities...";
   Entity.remove (module Health) e1;

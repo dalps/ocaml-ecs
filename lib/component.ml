@@ -1,6 +1,5 @@
 (** Components are implemented as type identifiers following the representation
-    of {{:https://github.com/ocaml/ocaml/blob/trunk/stdlib/type.ml} [Type.Id]}
-    in the standard library. *)
+    of {{:https://github.com/ocaml/ocaml/blob/trunk/stdlib/type.ml}[Stdlib.Type.Id]}. *)
 
 open Utils
 
