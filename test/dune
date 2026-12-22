@@ -1,7 +1,7 @@
 (library
  (inline_tests)
  (preprocess
-  (pps ppx_expect ppx_inline_test))
+  (pps ppx_expect ppx_inline_test ecs.ppx))
  (name test_ecs)
  (libraries ecs)
  (flags -w -10))

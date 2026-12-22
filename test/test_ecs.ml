@@ -3,21 +3,17 @@ open Component
 open Utils
 
 type sprite = { mutable pos : int * int; size : int }
-type health = { mutable hp : int }
 
-(* Component definition. Conceptually, we're adding a new column to the component called [Sprite.Id] table of every entity. *)
+(* Component registration is done through [Component.Make]. This adds a new column to the component table of every entity called [Sprite.Id]. *)
 module Sprite = Component.Make (struct
   type t = sprite
 end)
 
-(* New components tags for use in queries are defined by extending the type [query] with the [Id] tag of the component. *)
+(* The query type can be extended with a convenience tag to refer to the component more succintly in queries (see other options below). *)
 type _ query += Sprite = Sprite.Id
 
-module Health = Component.Make (struct
-  type t = health
-end)
-
-type _ query += Health = Health.Id
+(* The deriver PPX makes registering components easy. *)
+type health = { mutable hp : int } [@@deriving component]
 
 module MyWorld = World.Make ()
 
@@ -28,7 +24,11 @@ open Query.Build
 
 let q1 = Sprite & Health
 let q2 = Health
-let q3 = Com (module Health)
+
+(* Three equivalent ways to refer to the same component. *)
+let _ = ~!(module Sprite)
+let _ = Sprite.Id
+let _ = Sprite
 
 open MyWorld
 

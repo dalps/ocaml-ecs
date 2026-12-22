@@ -1,0 +1,7 @@
+(library
+ (public_name ecs.ppx)
+ (name ppx_ecs)
+ (kind ppx_deriver)
+ (preprocess
+  (pps ppxlib.metaquot))
+ (libraries containers ecs ppxlib))
