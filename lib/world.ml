@@ -15,10 +15,13 @@ module Make () = struct
 
   let entities = ref EntitySet.empty
 
-  let create_entity () : E.t =
-    let e = E.create (uid ()) in
+  let spawn ?name () =
+    let e = E.create ?name (uid ()) in
     entities := ESet.add e !entities;
     e
+
+  let kill e = entities := ESet.remove e !entities
+  let exists e = ESet.mem e !entities
 
   let fold f acc q =
     ESet.fold

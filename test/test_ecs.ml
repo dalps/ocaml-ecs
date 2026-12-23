@@ -16,8 +16,8 @@ type health = { mutable hp : int } [@@deriving component]
 
 module MyWorld = World.Make ()
 
-let e1 = MyWorld.create_entity ()
-let e2 = MyWorld.create_entity ()
+let e1 = MyWorld.spawn ()
+let e2 = MyWorld.spawn ()
 
 open Query
 
@@ -123,4 +123,35 @@ let%expect_test "create and query two entities about two components" =
     inflicting 1 damage to all...
     entity 1: ♥♥
     entity 1 is at (2,42) and has 2 health points.
+    |}]
+
+let pp_sprite out ({ pos = x, y; size } : sprite) =
+  pf out "{(%d,%d); %d}" x y size
+
+let%expect_test
+    "entities may not be shared between worlds while components may be" =
+  let module W1 = World.Make () in
+  let module W2 = World.Make () in
+  let e1 = W1.spawn ~name:"foo" () in
+  let e2 = W2.spawn ~name:"bar" () in
+  let s = { pos = (0, 1); size = 42 } in
+  W1.Entity.add (module Sprite) s e1;
+  (* W2.Entity.add (module Sprite) { pos = (0,1); size = 42 } e1; (* error *) *)
+  W2.Entity.add (module Sprite) s e2;
+  (let$ e, spr = Sprite in
+   log "%a" pp_sprite spr);
+  W1.(
+    let$ e, spr = Sprite in
+    log "%a's sprite: %a" Entity.pp e pp_sprite spr;
+    spr.pos <- (37, 7));
+  W2.(
+    let$ e, spr = Sprite in
+    log "%a's sprite: %a" Entity.pp e pp_sprite spr);
+  (* The mutation is visible in the other world. We have an ownership problem! *)
+  [%expect
+    {|
+    {(0,0); 10}
+    {(2,42); 10}
+    foo0's sprite: {(0,1); 42}
+    bar0's sprite: {(37,7); 42}
     |}]

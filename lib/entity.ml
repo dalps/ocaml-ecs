@@ -1,10 +1,10 @@
 open Utils
 open Component
 
-type t = { eid : int; components : Table.t }
+type t = { eid : int; name : string option; components : Table.t }
 
-let create eid : t = { eid; components = Table.create () }
-let get (type a) (q : a Query.t) (e : t) = Query.run q e.components
+let create ?name eid : t = { eid; name; components = Table.create () }
+let get q e = Query.run q e.components
 
 (** Note: it would be nice to avoid the [(module X)] syntax for the [add] and
     [remove] operations by referring to through a simpler tag [X]. We could
@@ -18,12 +18,10 @@ let get (type a) (q : a Query.t) (e : t) = Query.run q e.components
     would fail to match against an instance of a constructor bound to [C.Id] in
     the match performed in [Component.unify_cid]. *)
 
-let add (type a) (q : a component) (v : a) (e : t) : unit =
-  Table.add q v e.components
-
-let remove (type a) (q : a component) (e : t) : unit =
-  Table.remove q e.components
-
+let add c v e = Table.add c v e.components
+let remove c e = Table.remove c e.components
 let size e = Table.size e.components
 let compare e1 e2 = compare e1.eid e2.eid
-let pp out e = pf out "%d" e.eid
+
+let pp out e =
+  pf out "%a%d" Format.(pp_print_option pp_print_string) e.name e.eid

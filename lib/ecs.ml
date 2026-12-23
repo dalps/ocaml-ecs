@@ -64,7 +64,7 @@ module type ENTITY = sig
       [None] otherwise. *)
 
   val add : 'a Component.t -> 'a -> t -> unit
-  (** [add (module C) e] adds the component [C] to [e]. *)
+  (** [add (module C) v e] adds the component [C] with value [v] to [e]. *)
 
   val remove : 'a Component.t -> t -> unit
   (** [remove (module C) e] removes the component [C] from [e]. *)
@@ -83,8 +83,17 @@ module type WORLD = sig
   module Entity : ENTITY
   module EntitySet : Set.S with type elt = Entity.t
 
-  val create_entity : unit -> Entity.t
-  (** Instantiate a new empty entity. *)
+  val spawn : ?name:string -> unit -> Entity.t
+  (** Instantiate a new empty entity. A name may be assigned for debugging. *)
+
+  val kill : Entity.t -> unit
+  (** Remove an entity from the world. *)
+
+  val exists : Entity.t -> bool
+  (** Test if the entity belongs to the world.
+
+      If you are storing a reference to an entity inside a component, you should
+      test its existence before doing anything meaningful with it. *)
 
   val size : unit -> int
   (** Get the current number of entities. *)
@@ -105,12 +114,12 @@ module type WORLD = sig
       ]} *)
 
   val subset : 'a Query.t -> EntitySet.t
-  (** Get the current subset of entities that satisfy the query. *)
+  (** Gather the entities that currently satisfy the query. *)
 end
 
 module World = struct
-  (** A world hosts entities. Entities may not be shared among different worlds
-      created with [Make], the type checker will enforce this. *)
+  (** A world hosts entities. Entities may not be shared among worlds created
+      with different calls to [Make], the type checker will enforce this. *)
 
   (** Generate a new world. *)
   module Make : functor () -> WORLD = World.Make
