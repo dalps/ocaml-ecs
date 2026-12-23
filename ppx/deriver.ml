@@ -7,9 +7,8 @@
     the input type's name capitalized, unless otherwise specified with the
     [~name] option. *)
 
-open Ecs
-open Ppxlib
 open Utils
+open Ppxlib
 module B = Ast_builder.Default
 
 let name = "component"

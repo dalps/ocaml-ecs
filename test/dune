@@ -5,3 +5,5 @@
  (name test_ecs)
  (libraries ecs)
  (flags -w -10))
+
+(copy_files ../utils/utils.ml)

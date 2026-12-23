@@ -2,3 +2,5 @@
  (public_name ecs)
  (name ecs)
  (libraries containers))
+
+(copy_files ../utils/utils.ml)
