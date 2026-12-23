@@ -29,7 +29,9 @@ module Make () = struct
       !entities acc
 
   let iterate f q = ESet.iter (fun e -> E.get q e |> O.iter (f e)) !entities
-  let ( let$ ) q f = iterate (CCFun.curry f) q
+  let ( let$ ) q f = iterate (fun e v -> f (v, e)) q
+  let ( let& ) q f = iterate (fun e v -> f v e) q
+  let ( and& ) = Query.( & )
   let subset q = ESet.filter (E.get q >> O.is_some) !entities
   let size () = ESet.cardinal !entities
 end

@@ -76,6 +76,7 @@ module type ENTITY = sig
   (** Entity comparison. *)
 
   val pp : Format.formatter -> t -> unit
+  (** Pretty printer. *)
 end
 
 module type WORLD = sig
@@ -84,7 +85,7 @@ module type WORLD = sig
   module EntitySet : Set.S with type elt = Entity.t
 
   val spawn : ?name:string -> unit -> Entity.t
-  (** Instantiate a new empty entity. A name may be assigned for debugging. *)
+  (** Instantiate a new empty entity. A name may be assigned for pretty printing. *)
 
   val kill : Entity.t -> unit
   (** Remove an entity from the world. *)
@@ -102,16 +103,35 @@ module type WORLD = sig
   (** Fold over the entities that satisfy the query. *)
 
   val iterate : (Entity.t -> 'a -> unit) -> 'a Query.t -> unit
-  (** Iterate a function on the entities that satisfy the query. The function is
-      provided the entity and the result of the query. *)
+  (** Iterate a function over the entities that satisfy the query. The function
+      is provided both the entity and the result of the query. *)
 
-  val ( let$ ) : 'a Query.t -> (Entity.t * 'a -> unit) -> unit
-  (** Binding operator for [iterate]. Usage example:
+  val ( let$ ) : 'a Query.t -> ('a * Entity.t -> unit) -> unit
+  (** Binding operator for {!iterate}. Example:
       {[
-      let$ e, (h, sprite) = Health & Sprite in
+      let$ (h, sprite), e = Health & Sprite in
       h.hp <- h.hp - 1;
       knockback sprite
       ]} *)
+
+  val ( let& ) : 'a Query.t -> ('a -> Entity.t -> unit) -> unit
+  (** Binding operator for {!iterate} intended to be used in tandem with
+      {!(and&)} to build a long conjuction of components and at the same time
+      bind the value of each component locally, saving the trouble of unpacking
+      deeply nested pairs like with {!(let$)}. The entity satisfying the query
+      is obtained through an anonymous function parameter. Example:
+      {[
+      let& { hp } = Health and& sprite = Sprite and& v = Velocity and& h = Hunter in fun e ->
+      (* do something with e and the values... *)
+      ]}
+
+      Compare with the equivalent expression using {!(let$)}:
+      {[
+      let$ ({ hp }, (sprite, (v, h))), e = Health & Sprite & Velocity & Hunter in
+      (* ... *)
+      ]} *)
+
+  val ( and& ) : 'a Query.t -> 'b Query.t -> ('a * 'b) Query.t
 
   val subset : 'a Query.t -> EntitySet.t
   (** Gather the entities that currently satisfy the query. *)
@@ -119,7 +139,7 @@ end
 
 module World = struct
   (** A world hosts entities. Entities may not be shared among worlds created
-      with different calls to [Make], the type checker will enforce this. *)
+      with different calls to {!Make}, the type checker will enforce this. *)
 
   (** Generate a new world. *)
   module Make : functor () -> WORLD = World.Make

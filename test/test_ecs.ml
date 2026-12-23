@@ -39,13 +39,13 @@ module DamageSystem : SYSTEM = struct
     sprite.pos <- (cur_x - 5, cur_y)
 
   let update (_ : int) =
-    let$ e, (h, sprite) = query in
+    let$ (h, sprite), e = query in
     h.hp <- h.hp - 1;
     knockback sprite
 end
 
 let query_health () =
-  let$ e, { hp } = q2 in
+  let$ { hp }, e = q2 in
   log "entity %a: %s" Entity.pp e
     (L.init hp (fun _ -> spr "\u{2665}") |> String.concat "")
 
@@ -98,6 +98,10 @@ let%expect_test "create and query two entities about two components" =
   (* should have no effect because right now e1 lacks Health, e2 lacks Sprite, while the system looks for the conjuction. *)
   DamageSystem.update 0;
 
+  (* same ^ *)
+  (let& p = Sprite and& h = Health and& q = Sprite in
+   fun e -> log "%a, %d, %d, %d" Entity.pp e p.size h.hp q.size);
+
   log "adding Sprite to e2...";
   Entity.add (module Sprite) { pos = (7, 42); size = 10 } e2;
 
@@ -140,14 +144,14 @@ let%expect_test
   W1.Entity.add (module Sprite) s e1;
   (* W2.Entity.add (module Sprite) { pos = (0,1); size = 42 } e1; (* error *) *)
   W2.Entity.add (module Sprite) s e2;
-  (let$ e, spr = Sprite in
+  (let$ spr, e = Sprite in
    log "%a" pp_sprite spr);
   W1.(
-    let$ e, spr = Sprite in
+    let$ spr, e = Sprite in
     log "%a's sprite: %a" Entity.pp e pp_sprite spr;
     spr.pos <- (37, 7));
   W2.(
-    let$ e, spr = Sprite in
+    let$ spr, e = Sprite in
     log "%a's sprite: %a" Entity.pp e pp_sprite spr);
   (* The mutation is visible in the other world. We have an ownership problem! *)
   [%expect
