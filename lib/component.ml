@@ -123,7 +123,10 @@ module Table = struct
         log "found %s, unifying..." (Xconstr.of_val c |> Xconstr.name);
         match unify_cid c q' with Some Equal -> Some v | None -> None)
 
-  let add (type a) (k : a component) (v : a) (h : t) = T.add h (V k) (B (k, v))
+  (* Using [T.replace] instead [T.add] to preserve uniqueness of bindings. *)
+  let add (type a) (k : a component) (v : a) (h : t) =
+    T.replace h (V k) (B (k, v))
+
   let remove (type a) (k : a component) (h : t) = T.remove h (V k)
   let size (h : t) = T.length h
 end

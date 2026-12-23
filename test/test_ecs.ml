@@ -64,6 +64,8 @@ let%expect_test "create and query two entities about two components" =
 
   log "e1 has %d components" (Entity.size e1);
 
+  Entity.add (module Health) { hp = 42 } e2;
+  Entity.add (module Health) { hp = 7 } e2;
   Entity.add (module Health) { hp = 3 } e2;
 
   log "e2 has %d components" (Entity.size e2);
