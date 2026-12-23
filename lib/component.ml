@@ -1,9 +1,12 @@
 (** Components are implemented as type identifiers following the representation
-    of {{:https://github.com/ocaml/ocaml/blob/trunk/stdlib/type.ml}[Stdlib.Type.Id]}. *)
+    of
+    {{:https://github.com/ocaml/ocaml/blob/trunk/stdlib/type.ml}[Stdlib.Type.Id]}.
+*)
 
 open Utils
 
-module Constr = struct
+(* When used as keys in [Table] below, component values are hashed and matched against each other using the built-in [extension_constructor] type. *)
+module Xconstr = struct
   include Obj.Extension_constructor
 
   let equal c d =
@@ -11,6 +14,7 @@ module Constr = struct
     let d_id = id d in
     Int.equal c_id d_id
 
+  let hash c = CCHash.int (id c)
   let pp out t = pf out "%s:%d" (name t) (id t)
 end
 
@@ -24,13 +28,13 @@ module type COMPONENT = sig
   type t
   type _ query += Id : t query
 
-  val uid : Constr.t
+  val uid : extension_constructor
 end
 
 type !'a component = (module COMPONENT with type t = 'a)
 type !'a t = 'a component
 
-let make (type a) () : a t =
+let make (type a) () : a component =
   let module C = struct
     type t = a
     type _ query += Id : t query
@@ -44,19 +48,29 @@ let of_cid (type a) (constr : a query) =
     type t = a
     type _ query += Id : t query
 
-    let uid = Constr.of_val constr
+    let uid = Xconstr.of_val constr
   end in
   (module C : COMPONENT with type t = a)
 
-module Make (Info : sig
-  type t
-end) : COMPONENT with type t = Info.t =
-  (val make () : COMPONENT with type t = Info.t)
+let equal (type c d) (module C : COMPONENT with type t = c)
+    (module D : COMPONENT with type t = d) =
+  let open Xconstr in
+  log "%a vs %a" pp C.uid pp D.uid;
+  equal C.uid D.uid
 
-let unify (type c d) ((module C) : c t) ((module D) : d t) : (c, d) eq option =
+let hash (type c) (module C : COMPONENT with type t = c) = Xconstr.hash C.uid
+
+module type INFO = sig
+  type t
+end
+
+module Make (Info : INFO) = (val make () : COMPONENT with type t = Info.t)
+
+let unify (type c d) ((module C) : c component) ((module D) : d component) :
+    (c, d) eq option =
   match C.Id with D.Id -> Some Equal | _ -> None
 
-let unify_cid (type c d) (constr : c query) ((module D) : d t) :
+let unify_cid (type c d) (constr : c query) ((module D) : d component) :
     (c, d) eq option =
   let log s = log ~src:"unify_cid" s in
   match constr with
@@ -67,19 +81,14 @@ let unify_cid (type c d) (constr : c query) ((module D) : d t) :
       log "\x1b[31mFAIL\x1b[0m";
       None
 
-module Key = struct
-  type t = V : 'a component -> t
-
-  let equal (V (module C)) (V (module D)) =
-    let open Constr in
-    log "%a vs %a" pp C.uid pp D.uid;
-    equal C.uid D.uid
-
-  (* let hash = Hashtbl.hash *)
-  let hash (V (module C)) = CCHash.int (Constr.id C.uid)
-end
-
 module Table = struct
+  module Key = struct
+    type t = V : 'a component -> t
+
+    let equal (V c) (V d) = equal c d
+    let hash (V c) = hash c
+  end
+
   module T = Hashtbl.Make (Key)
 
   type binding = B : 'a component * 'a -> binding
@@ -104,60 +113,17 @@ module Table = struct
   let find_constr : type a. a query -> t -> a option =
    fun c h ->
     let log s = log ~src:"find_constr" s in
-    log "looking for %s" (Constr.of_val c |> Constr.name);
+    log "looking for %s" (Xconstr.of_val c |> Xconstr.name);
     let k = of_cid c in
     match T.find h (V k) with
     | exception Not_found ->
         log "failed";
         None
     | B (q', v) -> (
-        log "found %s, unifying..." (Constr.of_val c |> Constr.name);
+        log "found %s, unifying..." (Xconstr.of_val c |> Xconstr.name);
         match unify_cid c q' with Some Equal -> Some v | None -> None)
 
   let add (type a) (k : a component) (v : a) (h : t) = T.add h (V k) (B (k, v))
   let remove (type a) (k : a component) (h : t) = T.remove h (V k)
   let size (h : t) = T.length h
-end
-
-type _ query +=
-  | Seq : 'a query * 'b query -> ('a * 'b) query
-  | Alt : 'a query * 'b query -> ('a, 'b) Either.t query
-  | Com : 'a component -> 'a query
-
-module Query = struct
-  type 'a t = 'a query
-
-  module Build = struct
-    let ( & ) q1 q2 = Seq (q1, q2)
-    let ( * ) q1 q2 = Seq (q1, q2)
-    let ( / ) q1 q2 = Alt (q1, q2)
-    let ( ~! ) c = Com c
-  end
-
-  let rec pp : type a. Format.formatter -> a query -> unit =
-   fun out -> function
-    | Seq (q, p) -> pf out "%a & %a" pp q pp p
-    | Alt (q, p) -> pf out "%a / %a" pp q pp p
-    | Com c -> pf out "(module _)"
-    | c -> pf out "%a" Constr.pp (Constr.of_val c)
-
-  (* type[@component] a = int *)
-  (* type%component a = int *)
-
-  (** [run q t] runs the component query [q] of type ['a query] on an
-      association table [t] and returns some data of type ['a] if [t] binds the
-      combination of components indicated by [q], [None] otherwise. *)
-  let rec run : type a. a query -> Table.t -> a option =
-   fun q e ->
-    let open O in
-    match q with
-    | Seq (p, r) ->
-        begin match run p e with
-        | None -> None
-        | Some v1 -> (
-            match run r e with Some v2 -> Some (v1, v2) | None -> None)
-        end
-    | Alt (p, r) -> Either.left <$> run p e <+> (Either.right <$> run r e)
-    | Com q -> Table.find q e
-    | c -> Table.find_constr c e
 end

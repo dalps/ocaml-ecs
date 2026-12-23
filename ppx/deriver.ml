@@ -36,7 +36,8 @@ let generate_component_and_tag (name : label loc) loc : structure =
   in
   let tag =
     B.pstr_typext
-    @@ B.type_extension ~path:(B.Located.lident "query")
+    @@ B.type_extension
+         ~path:(B.Located.lident "Query.t")
          ~params:[ (B.ptyp_any, (NoVariance, NoInjectivity)) ]
          ~constructors:
            [
@@ -56,8 +57,8 @@ let generate_components ~ctxt (_rec_flag, type_declarations) =
     type_declarations
   |> L.concat
 
-(** Takes a type declaration, for instance
-    [type health = { mutable hp : int }], and appends the following two items:
+(** Takes a type declaration, for instance [type health = { mutable hp : int }],
+    and appends the following two items:
     {[
     module Health = Component.Make (struct
       type t = health

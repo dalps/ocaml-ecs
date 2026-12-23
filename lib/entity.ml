@@ -7,10 +7,9 @@ let create eid : t = { eid; components = Table.create () }
 let get (type a) (q : a Query.t) (e : t) = Query.run q e.components
 
 (** Note: it would be nice to avoid the [(module X)] syntax for the [add] and
-    [remove] operations by using a [cid] argument in their signature. This would
-    allow us to write for example [Entity.add Health 5 e] instead of
-    [Entity.add (module Health) 5 e], where the [Health] tag is bound to
-    [Health.Id] like this: [type _ cid += Health = Health.Id].
+    [remove] operations by referring to through a simpler tag [X]. We could
+    write for example [Entity.add Health 5 e] instead of
+    [Entity.add (module Health) 5 e].
 
     However, it is necessary that we refer to the component we'd like to add of
     remove by its module [C] due to how we implement constructor queries in
@@ -27,3 +26,4 @@ let remove (type a) (q : a component) (e : t) : unit =
 
 let size e = Table.size e.components
 let compare e1 e2 = compare e1.eid e2.eid
+let pp out e = pf out "%d" e.eid

@@ -1,5 +1,4 @@
 open Ecs
-open Component
 open Utils
 
 type sprite = { mutable pos : int * int; size : int }
@@ -10,9 +9,9 @@ module Sprite = Component.Make (struct
 end)
 
 (* The query type can be extended with a convenience tag to refer to the component more succintly in queries (see other options below). *)
-type _ query += Sprite = Sprite.Id
+type _ Query.t += Sprite = Sprite.Id
 
-(* The deriver PPX makes registering components easy. *)
+(* The deriver PPX makes registering new components easy. *)
 type health = { mutable hp : int } [@@deriving component]
 
 module MyWorld = World.Make ()
@@ -20,7 +19,7 @@ module MyWorld = World.Make ()
 let e1 = MyWorld.create_entity ()
 let e2 = MyWorld.create_entity ()
 
-open Query.Build
+open Query
 
 let q1 = Sprite & Health
 let q2 = Health
@@ -32,7 +31,7 @@ let _ = Sprite
 
 open MyWorld
 
-module DamageSystem : System.SYSTEM = struct
+module DamageSystem : SYSTEM = struct
   let query = Health & Sprite
 
   let knockback (sprite : sprite) =
@@ -47,13 +46,14 @@ end
 
 let query_health () =
   let$ e, { hp } = q2 in
-  log "entity %d: %s" e.eid
+  log "entity %a: %s" Entity.pp e
     (L.init hp (fun _ -> spr "\u{2665}") |> String.concat "")
 
 let query_sprite () =
   MyWorld.iterate
     (fun e (Sprite.{ pos = x, y; size }, h) ->
-      log "entity %d is at (%d,%d) and has %d health points." e.eid x y h.hp)
+      log "entity %a is at (%d,%d) and has %d health points." Entity.pp e x y
+        h.hp)
     q1
 
 let%expect_test "create and query two entities about two components" =
@@ -73,10 +73,10 @@ let%expect_test "create and query two entities about two components" =
   query_health ();
 
   let s1 = MyWorld.subset q1 in
-  log "length of q1: %d entities" (World.EntitySet.cardinal s1);
+  log "length of q1: %d entities" (EntitySet.cardinal s1);
 
   let s2 = MyWorld.subset q2 in
-  log "length of q2: %d entities" (World.EntitySet.cardinal s2);
+  log "length of q2: %d entities" (EntitySet.cardinal s2);
 
   log "there are still %d entities" (MyWorld.size ());
 
@@ -86,7 +86,7 @@ let%expect_test "create and query two entities about two components" =
 
   let s2 = MyWorld.subset q2 in
 
-  log "length of q2: %d entities" (World.EntitySet.cardinal s2);
+  log "length of q2: %d entities" (EntitySet.cardinal s2);
   query_health ();
 
   log "adding it back to e2...";
