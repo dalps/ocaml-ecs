@@ -31,13 +31,13 @@ let generate_component_and_tag (name : label loc) loc : structure =
     @@ B.module_binding ~name:oname
          ~expr:
            (B.pmod_apply
-              (B.pmod_ident (B.Located.lident "Component.Make"))
+              (B.pmod_ident (B.Located.lident "Ecs.Component.Make"))
               (B.pmod_structure [ B.pstr_type Nonrecursive [ type_ ] ]))
   in
   let tag =
     B.pstr_typext
     @@ B.type_extension
-         ~path:(B.Located.lident "Query.t")
+         ~path:(B.Located.lident "Ecs.Query.t")
          ~params:[ (B.ptyp_any, (NoVariance, NoInjectivity)) ]
          ~constructors:
            [
