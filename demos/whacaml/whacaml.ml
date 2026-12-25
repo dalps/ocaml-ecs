@@ -8,7 +8,7 @@ module V2 = Ray.Vector2
 
 type position = Raylib.Vector2.t
 and mole = unit
-and hammer = unit
+and mallet = unit
 and sprite = { angle : float; draw : angle:float -> Entity.t -> unit }
 
 and tween = {
@@ -27,6 +27,23 @@ let w_height_f = float_of_int w_height
 let st = Random.get_state ()
 let mole_interval = 1.
 let bonk_radius = 10.
+let load_image_texture path = path |> load_image |> load_texture_from_image
+
+let dummy_texture =
+  Texture2D.create
+    (TextureId.of_uint Unsigned.UInt.zero)
+    0 0 0 PixelFormat.Compressed_astc_4x4_rgba
+
+let caml_texture = ref dummy_texture
+let mallet_texture = ref dummy_texture
+
+let load_textures () =
+  caml_texture :=
+    load_texture
+      "/home/dalpi/ocaml-ecs/demos/whacaml/assets/google_noto_camel.png";
+  mallet_texture :=
+    load_texture "/home/dalpi/ocaml-ecs/demos/whacaml/assets/mallet.png"
+
 let make_sprite ?(angle = 0.) draw : sprite = { angle; draw }
 
 let make_tween ?on_update ?on_end ?next duration : tween =
@@ -48,23 +65,26 @@ let ( let^ ) o f = O.iter f o
 let apply_opt f x = match f with Some f -> f x | None -> ()
 let apply_opt2 f x y = match f with Some f -> f x y | None -> ()
 let lerp min max n = (min *. (1. -. n)) +. (max *. n)
+let deg2rad = Float.pi /. 180.
 
-let draw_hammer ~angle e =
+let draw_mallet ~angle e =
   let^ v = Entity.get Position e in
-  draw_circle_v v 20. Color.red
+  draw_texture_ex !mallet_texture v (45. +. angle) 0.25 Color.white
 (* draw_rectangle_pro
     (Rectangle.create (V2.x v) (V2.y v) 10. 20.)
     v angle Color.red *)
 
 let draw_mole ~angle e =
   let^ v = Entity.get Position e in
-  draw_ellipse_v v 10. 20. Color.blue
+  (* draw_texture_rec !caml_texture !caml_rec v Color.white *)
+  draw_texture_ex !caml_texture v 0. 0.1 Color.white
+(* draw_ellipse_v v 10. 20. Color.blue *)
 
-let hammer =
-  let e = spawn ~name:"hammer" () in
+let mallet =
+  let e = spawn ~name:"mallet" () in
   Entity.add (module Position) (V2.zero ()) e;
-  Entity.add (module Hammer) () e;
-  Entity.add (module Sprite) (make_sprite draw_hammer) e;
+  Entity.add (module Mallet) () e;
+  Entity.add (module Sprite) (make_sprite draw_mallet) e;
   e
 
 let ( && ) (t : tween) t' = { t with next = Some t' }
@@ -122,21 +142,35 @@ module WhackSystem : SYSTEM = struct
   open CCFloat
 
   let update ~dt =
-    if is_mouse_button_pressed MouseButton.Left then
-      (* Look for a mole that's within a small radius from the hammer and kill it *)
-      let^ hammer_pos = Entity.get Position hammer in
+    if is_mouse_button_pressed MouseButton.Left then (
+      (* Look for a mole that's within a small radius from the mallet and kill it *)
+      let^ mallet_pos = Entity.get Position mallet in
       let$ (_, mole_pos), mole = Query.(Mole & Position) in
 
-      if V2.distance hammer_pos mole_pos < bonk_radius then begin
+      Entity.add
+        (module Tween)
+        (make_tween
+           ~on_update:(fun e stage ->
+             let^ sprite = Entity.get Sprite e in
+             Entity.add (module Sprite) { sprite with angle = stage * 20. } e)
+           0.2
+        && make_tween
+             ~on_update:(fun e stage ->
+               let^ sprite = Entity.get Sprite e in
+               Entity.add (module Sprite) { sprite with angle = stage * -20. } e)
+             0.2)
+        mallet;
+
+      if V2.distance mallet_pos mole_pos < bonk_radius then begin
         Entity.add (module Tween) (make_tween ~on_end:kill 0.5) mole
-      end
+      end)
 end
 
 module MouseSystem : SYSTEM = struct
   open World
 
   let update ~dt =
-    let$ (_, v), h = Query.(Hammer & Position) in
+    let$ (_, v), h = Query.(Mallet & Position) in
     let mv = get_mouse_position () in
     V2.(set_x v (x mv));
     V2.(set_y v (y mv))
@@ -183,5 +217,6 @@ let loop () =
 
 let () =
   init_window w_width w_height "whac-a-ml";
+  load_textures ();
   set_target_fps fps;
   loop ()
