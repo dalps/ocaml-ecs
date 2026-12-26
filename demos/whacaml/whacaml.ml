@@ -10,8 +10,14 @@ type position = Raylib.Vector2.t
 and caml = unit
 and drom = unit
 and mallet = unit
+and target = unit
 and holed = int * int
-and sprite = { mutable angle : float; draw : angle:float -> Entity.t -> unit }
+
+and sprite = {
+  mutable angle : float;
+  z_index : int;
+  draw : angle:float -> Entity.t -> unit;
+}
 
 and tween = {
   duration : float;
@@ -22,13 +28,17 @@ and tween = {
 }
 [@@deriving component]
 
+let spr = Format.sprintf
+let debug = false
 let w_width = 800
 let w_height = 500
 let w_width_f = float_of_int w_width
 let w_height_f = float_of_int w_height
 let st = Random.get_state ()
 let mole_interval = 0.4
-let bonk_radius = 10.
+let bonk_radius = 50.
+let bonk_offset = V2.create bonk_radius 0.
+(* Added to cursor's position to make the strike happen closer to the mallet's head. *)
 
 let dummy_texture =
   Texture2D.create
@@ -38,13 +48,18 @@ let dummy_texture =
 let caml_texture = ref dummy_texture
 let drom_texture = ref dummy_texture
 let mallet_texture = ref dummy_texture
+let burrow_texture = ref dummy_texture
+let hole_texture = ref dummy_texture
 
 let load_textures () =
   caml_texture := load_texture "./demos/whacaml/assets/google_noto_camel_2.png";
   drom_texture := load_texture "./demos/whacaml/assets/google_noto_camel_1.png";
-  mallet_texture := load_texture "./demos/whacaml/assets/mallet.png"
+  mallet_texture := load_texture "./demos/whacaml/assets/mallet.png";
+  burrow_texture := load_texture "./demos/whacaml/assets/burrow.png";
+  hole_texture := load_texture "./demos/whacaml/assets/hole.png"
 
-let make_sprite ?(angle = 0.) draw : sprite = { angle; draw }
+let make_sprite ?(z_index = 999) ?(angle = 0.) draw : sprite =
+  { z_index; angle; draw }
 
 let make_tween ?on_update ?on_end ?next duration : tween =
   { duration; remaining = duration; on_update; on_end; next }
@@ -87,33 +102,51 @@ let grid_of_rect subx suby rect =
   let miny, maxy = Rectangle.(y rect, height rect +. y rect) in
   grid subx suby minx miny maxx maxy
 
-let hole_rx = 50.
+let hole_rx = 55.
 let hole_ry = 20.
 let board_rect = Rectangle.create 0. 0. w_width_f w_height_f
 let board_subx = 4
 let board_suby = 3
-let holes = grid_of_rect board_subx board_suby board_rect
+let dunes = grid_of_rect board_subx board_suby board_rect
 let deg2rad = Float.pi /. 180.
-
-let draw_board () =
-  draw_rectangle_rec board_rect Color.brown;
-  Array.iter
-    (Array.iter (fun v -> draw_ellipse_v v hole_rx hole_ry Color.darkbrown))
-    holes
+let fact = 0.20
 
 let make_rectangle v1 v2 =
   let open V2 in
   Rectangle.create (x v1) (y v1) (x v2) (y v2)
 
-let fact = 0.20
-
 let get_texture_dims texture =
   (Texture.width texture |> float_of_int, Texture.height texture |> float_of_int)
 
-let get_texture_center texture v =
-  let size_x, size_y = get_texture_dims !mallet_texture in
-  let s = V2.(scale (create size_x size_y) fact) in
+let get_texture_center ?(factor = fact) texture v =
+  let size_x, size_y = get_texture_dims !texture in
+  let s = V2.(scale (create size_x size_y) factor) in
   V2.(subtract v (scale s 0.5))
+
+let draw_background () = draw_rectangle_rec board_rect Color.brown
+
+let setup_dunes () =
+  let factor = 0.4 in
+  let draw_hole ~angle:_ e =
+    let^ v = Entity.get Position e in
+    let v = get_texture_center ~factor burrow_texture v in
+    draw_texture_ex !hole_texture v 0. factor Color.white
+  in
+  let draw_dune ~angle:_ e =
+    let^ v = Entity.get Position e in
+    let v = get_texture_center ~factor burrow_texture v in
+    draw_texture_ex !burrow_texture v 0. factor Color.white
+  in
+  Array.iter
+    (Array.iter (fun v ->
+         let e = World.spawn () in
+         Entity.add (module Position) v e;
+         Entity.add (module Sprite) (make_sprite ~z_index:1 draw_hole) e;
+
+         let e = World.spawn () in
+         Entity.add (module Position) v e;
+         Entity.add (module Sprite) (make_sprite ~z_index:3 draw_dune) e))
+    dunes
 
 let draw_mallet ~angle e =
   let^ v = Entity.get Position e in
@@ -122,25 +155,36 @@ let draw_mallet ~angle e =
   let s = V2.(scale (create size_x size_y) fact) in
   let dst_rec = make_rectangle v s in
   let origin = V2.(scale s 0.5 |> add (create 20. 20.)) in
-  draw_texture_pro !mallet_texture src_rec dst_rec origin angle Color.white
+  draw_texture_pro !mallet_texture src_rec dst_rec origin angle Color.white;
+  if debug then begin
+    (* draw_circle_v v 5. Color.blue;
+    draw_circle_lines_v v bonk_radius Color.blue; *)
+    draw_circle_v (V2.add v bonk_offset) 5. Color.blue;
+    draw_circle_lines_v (V2.add v bonk_offset) bonk_radius Color.blue;
+    draw_circle_v s 5. Color.yellow;
+    draw_circle_v origin 5. Color.green
+  end
 
 let draw_caml ~angle e =
   let^ v = Entity.get Position e in
-  let v' = get_texture_center !caml_texture v in
-  draw_texture_ex !caml_texture v' 0. fact Color.white
-(* draw_circle_v v 5. Color.blue;
-  draw_circle_v v' 5. Color.red *)
+  let v' = get_texture_center caml_texture v in
+  draw_texture_ex !caml_texture v' 0. fact Color.white;
+  if debug then begin
+    draw_circle_v v 5. Color.blue;
+    draw_circle_lines_v v bonk_radius Color.blue;
+    draw_circle_v v' 5. Color.green
+  end
 
 let draw_drom ~angle e =
   let^ v = Entity.get Position e in
-  let v = get_texture_center !drom_texture v in
+  let v = get_texture_center drom_texture v in
   draw_texture_ex !drom_texture v 0. fact Color.beige
 
 let mallet =
   let e = spawn ~name:"mallet" () in
   Entity.add (module Position) (V2.zero ()) e;
   Entity.add (module Mallet) () e;
-  Entity.add (module Sprite) (make_sprite draw_mallet) e;
+  Entity.add (module Sprite) (make_sprite ~z_index:997 draw_mallet) e;
   e
 
 let ( && ) (t : tween) t' = { t with next = Some t' }
@@ -158,32 +202,42 @@ let mole_spawner =
             (fun acc j v ->
               if List.mem (i, j) busy_holes then acc else ((i, j), v) :: acc)
             acc)
-        [] holes
+        [] dunes
     in
     let hole, hole_v =
       List.nth free_holes (Random.int (List.length free_holes))
     in
-    let y = V2.y hole_v in
+    let start_v = V2.(add hole_v (create (-5.) 25.)) in
+    let y = V2.y start_v in
+    let ascent = 40. in
+    let idle_time = 0.5 in
+    let ascent_time = 0.2 in
+    (* It has been assigned a hole *)
     Entity.add (module Holed) hole m;
-    Entity.add (module Position) V2.(scale hole_v 1.) m;
+    (* It can be hit *)
+    Entity.add (module Target) () m;
+    (* It has a position *)
+    Entity.add (module Position) start_v m;
+    (* Animation + death *)
     Entity.add
       (module Tween)
       (make_tween
          ~on_update:(fun e stage ->
            let^ v = Entity.get Position e in
-           V2.set_y v (lerp y (y -. 20.) stage))
-         0.2
-      && make_tween 1.
+           V2.set_y v (lerp y (y -. ascent) stage))
+         ascent_time
+      && make_tween idle_time
       && make_tween
            ~on_update:(fun e stage ->
              let^ v = Entity.get Position e in
-             V2.set_y v (lerp (y -. 20.) y stage))
-           ~on_end:kill 0.2)
+             V2.set_y v (lerp (y -. ascent) (y +. ascent) stage))
+           ~on_end:kill ascent_time)
       m;
+    (* Set the appearance and behavior randomly *)
     let n = Random.int 2 = 0 in
     Entity.add
       (module Sprite)
-      (make_sprite (if n then draw_caml else draw_drom))
+      (make_sprite ~z_index:2 (if n then draw_caml else draw_drom))
       m;
     Entity.add (if n then (module Caml) else (module Drom)) () m
   in
@@ -225,6 +279,36 @@ let swing_animation =
          sprite.angle <- (1. -. stage) *. swing_angle)
        0.2
 
+let score_ref = ref 0
+
+let draw_text_v ?(color = Color.white) ?(size = 20.) ~angle:_ text e =
+  let^ v = Entity.get Position e in
+  draw_text_ex (get_font_default ()) text v size 1. color
+
+let score =
+  let draw ~angle e = draw_text_v (spr "Score: %d" !score_ref) ~angle e in
+  let e = World.spawn () in
+  Entity.add
+    (module Position)
+    (V2.create (w_width_f *. 0.5) (w_height_f -. 20.))
+    e;
+  Entity.add (module Sprite) (make_sprite draw) e
+
+let floating_score text v color =
+  let e = World.spawn () in
+  Entity.add (module Position) v e;
+  Entity.add (module Sprite) (make_sprite (draw_text_v ~size:28. ~color text)) e;
+  let y = V2.y v in
+  Entity.add
+    (module Tween)
+    (make_tween
+       ~on_update:(fun e stage ->
+         let^ v = Entity.get Position e in
+         V2.set_y v (lerp y (y -. 20.) stage))
+       0.5
+    && make_tween 0.5 ~on_end:kill)
+    e
+
 module WhackSystem : SYSTEM = struct
   (** This system makes the mallet swing upon user clicks and eventually
       eliminates moles when the mallet is close enough. It features an instance
@@ -235,12 +319,25 @@ module WhackSystem : SYSTEM = struct
   let update ~dt =
     if is_mouse_button_pressed MouseButton.Left then (
       let^ mallet_pos = Entity.get Position mallet in
-      let$ (_, mole_pos), mole = Query.((Caml / Drom) & Position) in
+      let$ (kind, (_, mole_pos)), mole =
+        Query.((Caml / Drom) & Target & Position)
+      in
 
       Entity.add (module Tween) swing_animation mallet;
 
-      if V2.distance mallet_pos mole_pos < bonk_radius then begin
-        Entity.add (module Tween) (make_tween ~on_end:kill 0.5) mole
+      if V2.(distance (add mallet_pos bonk_offset) mole_pos < bonk_radius) then begin
+        Entity.add (module Tween) (make_tween ~on_end:kill 0.5) mole;
+        (* Prevent taking further hits *)
+        Entity.remove (module Target) mole;
+
+        let text_start_v = V2.(subtract mole_pos (create 0. 20.)) in
+        match kind with
+        | Either.Left _ ->
+            decr score_ref;
+            floating_score (spr "-1") text_start_v Color.red
+        | Either.Right _ ->
+            incr score_ref;
+            floating_score (spr "+1") text_start_v Color.yellow
       end)
 end
 
@@ -258,25 +355,28 @@ module MouseSystem : SYSTEM = struct
 end
 
 module RenderSystem : SYSTEM = struct
+  (** This system draws every entity with a sprite component on the screen. The
+      entities are drawn in the order induced by the z-index field to simulate
+      depth. *)
+
   open World
 
   let update ~dt =
     begin_drawing ();
     clear_background Color.white;
 
-    draw_board ();
+    draw_background ();
+
+    (* Draw all sprites, sorted by [z_index] *)
+    World.fold (fun acc e s -> (s, e) :: acc) [] Sprite
+    |> List.sort (fun ({ z_index = z1; _ }, _) ({ z_index = z2; _ }, _) ->
+        Int.compare z1 z2)
+    |> List.iter (fun (sprite, e) -> sprite.draw ~angle:sprite.angle e);
+
     draw_fps (w_width - 100) (w_height - 20);
-
     draw_text
-      (Format.sprintf "%d enitites" (World.size ()))
+      (spr "%d enitites" (World.size ()))
       5 (w_height - 20) 20 Color.white;
-
-    (* Draw all sprites: *)
-    begin
-      let$ { angle; draw }, e = Sprite in
-      draw ~angle e
-    end;
-
     end_drawing ()
 end
 
@@ -301,4 +401,5 @@ let () =
   init_window w_width w_height "whac-a-ml";
   load_textures ();
   set_target_fps fps;
+  setup_dunes ();
   loop ()
