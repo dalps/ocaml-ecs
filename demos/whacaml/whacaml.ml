@@ -356,18 +356,20 @@ let draw_text_v ?(color = Color.white) ?(size = 20.) text _ e =
   draw_text_ex (get_font_default ()) text v size 1. color
 
 let score =
-  let draw self e = draw_text_v (spr "Score: %d" !score_ref) self e in
+  let size = 32. in
+  let draw self e = draw_text_v (spr "SCORE: %d" !score_ref) ~size self e in
   let e = World.spawn () in
   Entity.add
     (module Position)
-    (V2.create (w_width_f *. 0.5) (w_height_f -. 20.))
+    (V2.create ((w_width_f *. 0.5) -. (size *. 2.)) (w_height_f -. size))
     e;
   Entity.add (module Sprite) (make_sprite draw) e
 
 let floating_score text v color =
   let e = World.spawn () in
-  Entity.add (module Position) v e;
-  Entity.add (module Sprite) (make_sprite (draw_text_v ~size:28. ~color text)) e;
+  let size = 28. in
+  Entity.add (module Position) V2.(subtract v (create (size *. 0.5) 0.)) e;
+  Entity.add (module Sprite) (make_sprite (draw_text_v ~size ~color text)) e;
   let y = V2.y v in
   Entity.add
     (module Tween)
@@ -448,7 +450,10 @@ module RenderSystem : SYSTEM = struct
         Int.compare z1 z2)
     |> List.iter (fun (sprite, e) -> sprite.draw sprite e);
 
-    draw_fps (w_width - 100) (w_height - 20);
+    if debug then begin
+      draw_fps (w_width - 100) (w_height - 20)
+    end;
+
     draw_text
       (spr "%d enitites" (World.size ()))
       5 (w_height - 20) 20 Color.white;
