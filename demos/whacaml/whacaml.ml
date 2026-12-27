@@ -4,7 +4,6 @@ module Ray = Raylib
 module World = World.Make ()
 open World
 module O = CCOption
-module V2 = Ray.Vector2
 
 type position = Raylib.Vector2.t
 and caml = unit
@@ -15,8 +14,10 @@ and holed = int * int
 
 and sprite = {
   mutable angle : float;
+  (* mutable scale : float; *)
+  mutable transparency : float;
   z_index : int;
-  draw : angle:float -> Entity.t -> unit;
+  draw : sprite -> Entity.t -> unit;
 }
 
 and tween = {
@@ -27,6 +28,16 @@ and tween = {
   next : tween option;
 }
 [@@deriving component]
+
+module V2 = struct
+  include Ray.Vector2
+
+  let set v mv =
+    set_x v (x mv);
+    set_y v (y mv)
+
+  let copy v = scale v 1.
+end
 
 let spr = Format.sprintf
 let debug = false
@@ -50,16 +61,35 @@ let drom_texture = ref dummy_texture
 let mallet_texture = ref dummy_texture
 let burrow_texture = ref dummy_texture
 let hole_texture = ref dummy_texture
+let star_texture = ref dummy_texture
+let ( !! ) o = O.get !o
 
 let load_textures () =
   caml_texture := load_texture "./demos/whacaml/assets/google_noto_camel_2.png";
   drom_texture := load_texture "./demos/whacaml/assets/google_noto_camel_1.png";
   mallet_texture := load_texture "./demos/whacaml/assets/mallet.png";
   burrow_texture := load_texture "./demos/whacaml/assets/burrow.png";
-  hole_texture := load_texture "./demos/whacaml/assets/hole.png"
+  hole_texture := load_texture "./demos/whacaml/assets/hole.png";
+  star_texture := load_texture "./demos/whacaml/assets/star.png"
 
-let make_sprite ?(z_index = 999) ?(angle = 0.) draw : sprite =
-  { z_index; angle; draw }
+module Sfx = struct
+  let swing = ref None
+  let spawn = ref None
+  let error = ref None
+  let score = ref None
+  let bonk = ref None
+
+  let load_sounds () =
+    swing := O.some @@ load_sound "./demos/whacaml/assets/fum.wav";
+    spawn := O.some @@ load_sound "./demos/whacaml/assets/rise.wav";
+    error := O.some @@ load_sound "./demos/whacaml/assets/error.wav";
+    score := O.some @@ load_sound "./demos/whacaml/assets/drom.wav";
+    bonk := O.some @@ load_sound "./demos/whacaml/assets/bonk.wav"
+end
+
+let make_sprite ?(z_index = 999) ?(transparency = 1.) ?(angle = 0.) draw :
+    sprite =
+  { z_index; angle; transparency; draw }
 
 let make_tween ?on_update ?on_end ?next duration : tween =
   { duration; remaining = duration; on_update; on_end; next }
@@ -127,12 +157,12 @@ let draw_background () = draw_rectangle_rec board_rect Color.brown
 
 let setup_dunes () =
   let factor = 0.4 in
-  let draw_hole ~angle:_ e =
+  let draw_hole _ e =
     let^ v = Entity.get Position e in
     let v = get_texture_center ~factor burrow_texture v in
     draw_texture_ex !hole_texture v 0. factor Color.white
   in
-  let draw_dune ~angle:_ e =
+  let draw_dune _ e =
     let^ v = Entity.get Position e in
     let v = get_texture_center ~factor burrow_texture v in
     draw_texture_ex !burrow_texture v 0. factor Color.white
@@ -148,24 +178,28 @@ let setup_dunes () =
          Entity.add (module Sprite) (make_sprite ~z_index:3 draw_dune) e))
     dunes
 
-let draw_mallet ~angle e =
-  let^ v = Entity.get Position e in
-  let size_x, size_y = get_texture_dims !mallet_texture in
+let draw_rotated_texture ?(color = Color.white) ?(scale_factor = fact)
+    ?(origin_offset = V2.(zero ())) texture angle v =
+  let size_x, size_y = get_texture_dims !texture in
   let src_rec = Rectangle.create 0. 0. size_x size_y in
-  let s = V2.(scale (create size_x size_y) fact) in
+  let s = V2.(scale (create size_x size_y) scale_factor) in
   let dst_rec = make_rectangle v s in
-  let origin = V2.(scale s 0.5 |> add (create 20. 20.)) in
-  draw_texture_pro !mallet_texture src_rec dst_rec origin angle Color.white;
+  let origin = V2.(scale s 0.5 |> add origin_offset) in
+  draw_texture_pro !texture src_rec dst_rec origin angle color
+
+let draw_mallet self e =
+  let^ v = Entity.get Position e in
+  draw_rotated_texture
+    ~origin_offset:V2.(create 20. 20.)
+    mallet_texture self.angle v;
   if debug then begin
     (* draw_circle_v v 5. Color.blue;
     draw_circle_lines_v v bonk_radius Color.blue; *)
     draw_circle_v (V2.add v bonk_offset) 5. Color.blue;
-    draw_circle_lines_v (V2.add v bonk_offset) bonk_radius Color.blue;
-    draw_circle_v s 5. Color.yellow;
-    draw_circle_v origin 5. Color.green
+    draw_circle_lines_v (V2.add v bonk_offset) bonk_radius Color.blue
   end
 
-let draw_caml ~angle e =
+let draw_caml self e =
   let^ v = Entity.get Position e in
   let v' = get_texture_center caml_texture v in
   draw_texture_ex !caml_texture v' 0. fact Color.white;
@@ -175,10 +209,26 @@ let draw_caml ~angle e =
     draw_circle_v v' 5. Color.green
   end
 
-let draw_drom ~angle e =
+let draw_drom self e =
   let^ v = Entity.get Position e in
-  let v = get_texture_center drom_texture v in
-  draw_texture_ex !drom_texture v 0. fact Color.beige
+  let v' = get_texture_center drom_texture v in
+  draw_texture_ex !drom_texture v' 0. fact Color.beige;
+  if debug then begin
+    draw_circle_v v 5. Color.blue;
+    draw_circle_lines_v v bonk_radius Color.blue;
+    draw_circle_v v' 5. Color.green
+  end
+
+let with_alpha c alpha = Color.(create (r c) (g c) (b c) alpha)
+
+let draw_star self e =
+  let^ v = Entity.get Position e in
+  draw_rotated_texture
+    ~color:(with_alpha Color.white 217)
+    star_texture self.angle ~scale_factor:0.05 v;
+  if debug then begin
+    draw_circle_v v 5. Color.blue
+  end
 
 let mallet =
   let e = spawn ~name:"mallet" () in
@@ -188,6 +238,25 @@ let mallet =
   e
 
 let ( && ) (t : tween) t' = { t with next = Some t' }
+
+let emit_stars v =
+  let d = Random.float 360. in
+  distribute 0. 360. 4
+  |> Array.iter @@ fun rot ->
+     let m = World.spawn () in
+     let vel = V2.(rotate (create 7.5 0.) ((rot +. d) *. deg2rad)) in
+     let time = 0.2 in
+     Entity.add (module Position) (V2.add vel v) m;
+     Entity.add (module Sprite) (make_sprite ~angle:d draw_star) m;
+     Entity.add
+       (module Tween)
+       (make_tween
+          ~on_update:(fun e stage ->
+            let^ s, v = Entity.get Query.(Sprite & Position) e in
+            V2.set v (V2.add v vel))
+          time
+       && make_tween ~on_end:kill (1. -. time))
+       m
 
 let mole_spawner =
   let e = spawn ~name:"mole_spawner" () in
@@ -218,6 +287,7 @@ let mole_spawner =
     Entity.add (module Target) () m;
     (* It has a position *)
     Entity.add (module Position) start_v m;
+    play_sound !!Sfx.spawn;
     (* Animation + death *)
     Entity.add
       (module Tween)
@@ -281,12 +351,12 @@ let swing_animation =
 
 let score_ref = ref 0
 
-let draw_text_v ?(color = Color.white) ?(size = 20.) ~angle:_ text e =
+let draw_text_v ?(color = Color.white) ?(size = 20.) text _ e =
   let^ v = Entity.get Position e in
   draw_text_ex (get_font_default ()) text v size 1. color
 
 let score =
-  let draw ~angle e = draw_text_v (spr "Score: %d" !score_ref) ~angle e in
+  let draw self e = draw_text_v (spr "Score: %d" !score_ref) self e in
   let e = World.spawn () in
   Entity.add
     (module Position)
@@ -324,19 +394,25 @@ module WhackSystem : SYSTEM = struct
       in
 
       Entity.add (module Tween) swing_animation mallet;
+      play_sound !!Sfx.swing;
 
-      if V2.(distance (add mallet_pos bonk_offset) mole_pos < bonk_radius) then begin
+      let head_pos = V2.add mallet_pos bonk_offset in
+      if V2.(distance head_pos mole_pos < bonk_radius) then begin
+        play_sound !!Sfx.bonk;
         Entity.add (module Tween) (make_tween ~on_end:kill 0.5) mole;
-        (* Prevent taking further hits *)
+        (* Prevent taking further hits: *)
         Entity.remove (module Target) mole;
 
         let text_start_v = V2.(subtract mole_pos (create 0. 20.)) in
         match kind with
         | Either.Left _ ->
             decr score_ref;
+            play_sound !!Sfx.error;
             floating_score (spr "-1") text_start_v Color.red
         | Either.Right _ ->
             incr score_ref;
+            emit_stars mole_pos;
+            play_sound !!Sfx.score;
             floating_score (spr "+1") text_start_v Color.yellow
       end)
 end
@@ -350,8 +426,7 @@ module MouseSystem : SYSTEM = struct
   let update ~dt =
     let$ (_, v), h = Query.(Mallet & Position) in
     let mv = get_mouse_position () in
-    V2.(set_x v (x mv));
-    V2.(set_y v (y mv))
+    V2.set v mv
 end
 
 module RenderSystem : SYSTEM = struct
@@ -371,7 +446,7 @@ module RenderSystem : SYSTEM = struct
     World.fold (fun acc e s -> (s, e) :: acc) [] Sprite
     |> List.sort (fun ({ z_index = z1; _ }, _) ({ z_index = z2; _ }, _) ->
         Int.compare z1 z2)
-    |> List.iter (fun (sprite, e) -> sprite.draw ~angle:sprite.angle e);
+    |> List.iter (fun (sprite, e) -> sprite.draw sprite e);
 
     draw_fps (w_width - 100) (w_height - 20);
     draw_text
@@ -399,6 +474,8 @@ let loop () =
 
 let () =
   init_window w_width w_height "whac-a-ml";
+  init_audio_device ();
+  Sfx.load_sounds ();
   load_textures ();
   set_target_fps fps;
   setup_dunes ();
