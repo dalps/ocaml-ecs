@@ -1,0 +1,17 @@
+(lang dune 3.23)
+
+(name ecs-demos)
+
+(source
+ (codeberg dalps/ocaml-ecs))
+
+(authors "Federico Dal Pio Luogo")
+
+(maintainers "Federico Dal Pio Luogo")
+
+(license MIT)
+
+(package
+ (name ecs-demos)
+ (synopsis "Examples of the `ecs` library")
+ (depends ocaml))

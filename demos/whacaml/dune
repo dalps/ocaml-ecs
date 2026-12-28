@@ -1,6 +1,7 @@
 (executable
  (public_name whacaml)
  (name whacaml)
+ (package ecs-demos)
  (preprocess
   (pps ecs.ppx))
  (libraries ecs raylib containers))
