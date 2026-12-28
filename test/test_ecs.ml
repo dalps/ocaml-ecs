@@ -8,7 +8,7 @@ module Sprite = Component.Make (struct
   type t = sprite
 end)
 
-(* The query type can be extended with a convenience tag to refer to the component more succintly in queries (see other options below). *)
+(* The query type can be extended with a convenience tag to refer to the component more succinctly in queries (see other options below). *)
 type _ Query.t += Sprite = Sprite.Id
 
 (* The deriver PPX makes registering new components easy. *)
@@ -95,7 +95,7 @@ let%expect_test "create and query two entities about two components" =
   Entity.add (module Health) { hp = 3 } e2;
   query_health ();
 
-  (* should have no effect because right now e1 lacks Health, e2 lacks Sprite, while the system looks for the conjuction. *)
+  (* should have no effect because right now e1 lacks Health, e2 lacks Sprite, while the system looks for both. *)
   DamageSystem.update 0;
 
   (* same ^ *)

@@ -81,6 +81,8 @@ let unify_cid (type c d) (constr : c query) ((module D) : d component) :
       log "\x1b[31mFAIL\x1b[0m";
       None
 
+(** Mutable heterogenous value map indexed by components, based on:
+    https://github.com/dbuenzli/hmap/blob/master/src/hmap.ml *)
 module Table = struct
   module Key = struct
     type t = V : 'a component -> t
