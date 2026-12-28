@@ -24,7 +24,7 @@ let generate_component_and_tag (name : label loc) loc : structure =
       ~kind:Ptype_abstract ~cstrs:[]
       ~manifest:(Some (B.ptyp_constr lident []))
   in
-  let uname = B.Located.map CCString.capitalize_ascii name in
+  let uname = B.Located.map String.capitalize_ascii name in
   let oname = B.Located.map O.some uname in
   let component =
     B.pstr_module

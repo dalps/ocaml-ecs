@@ -4,6 +4,6 @@
  (kind ppx_deriver)
  (preprocess
   (pps ppxlib.metaquot))
- (libraries containers ppxlib))
+ (libraries ppxlib))
 
 (copy_files ../utils/utils.ml)
