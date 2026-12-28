@@ -33,6 +33,6 @@ let rec run : type a. a t -> Table.t -> a option =
       | Some v1 -> (
           match run r e with Some v2 -> Some (v1, v2) | None -> None)
       end
-  | Alt (p, r) -> Either.left <$> run p e <+> (Either.right <$> run r e)
+  | Alt (p, r) -> Either.left <$> run p e <|> fun () -> Either.right <$> run r e
   | Com q -> Table.find q e
   | c -> Table.find_constr c e

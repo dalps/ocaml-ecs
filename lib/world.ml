@@ -25,7 +25,7 @@ module Make () = struct
 
   let fold f acc q =
     ESet.fold
-      (fun e acc -> E.get q e |> O.map_or ~default:acc (f acc e))
+      (fun e acc -> match E.get q e with None -> acc | Some v -> f acc e v)
       !entities acc
 
   let iterate f q = ESet.iter (fun e -> E.get q e |> O.iter (f e)) !entities

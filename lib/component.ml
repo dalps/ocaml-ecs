@@ -14,7 +14,7 @@ module Xconstr = struct
     let d_id = id d in
     Int.equal c_id d_id
 
-  let hash c = CCHash.int (id c)
+  let hash c = Hashtbl.hash (id c)
   let pp out t = pf out "%s:%d" (name t) (id t)
 end
 
