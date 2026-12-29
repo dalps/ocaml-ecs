@@ -7,6 +7,8 @@
 (source
  (codeberg dalps/ocaml-ecs))
 
+(documentation "https://dalps.codeberg.page/ocaml-ecs/")
+
 (authors "Federico Dal Pio Luogo")
 
 (maintainers "Federico Dal Pio Luogo")

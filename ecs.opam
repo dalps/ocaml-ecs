@@ -12,6 +12,7 @@ authors: ["Federico Dal Pio Luogo"]
 license: "MIT"
 tags: ["ECS" "gamedev"]
 homepage: "https://codeberg.org/dalps/ocaml-ecs"
+doc: "https://dalps.codeberg.page/ocaml-ecs/"
 bug-reports: "https://codeberg.org/dalps/ocaml-ecs/issues"
 depends: [
   "dune" {>= "3.22"}

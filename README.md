@@ -44,10 +44,10 @@ let () =
   Entity.add (module Sprite) { pos = (0, 0); size = 10 } e1;
   Entity.add (module Health) { hp = 5 } e1;
 
-  (* The [iterate] method runs a query on all the entites in the world that satisfy it *)
+  (* The [iterate] method runs a query on all the entites in the world that satisfy it: *)
   MyWorld.iterate
   (fun e (Sprite.{ pos = x, y; size }, h) ->
-    log "entity %a is at (%d,%d) and has %d health points." Entity.pp e x y
+    Format.printf "entity %a is at (%d,%d) and has %d health points." Entity.pp e x y
       h.hp)
   (Health & Sprite)
 
@@ -62,17 +62,17 @@ end
 module DamageSystem = struct
   let query = Health & Sprite
 
-  let knockback (sprite : sprite) =
+  let knock_back (sprite : sprite) =
     let cur_x, cur_y = sprite.pos in
     sprite.pos <- (cur_x - 5, cur_y)
 
   let update (_dt : int) =
     let$ (h, sprite), e = query in
     h.hp <- h.hp - 1;
-    knockback sprite
+    knock_back sprite
 end
 
-(* Systems are usually gathered in a pipeline. The application's loop then iterates through this pipeline, calling each system's [update] method with a time delta to evolve the application's state. *)
+(* Systems are usually gathered in a pipeline. The application's loop then iterates through this pipeline, calling each system's [update] method with a time delta to evolve the application's state over time. *)
 let pipeline : (module SYSTEM) array =
   [|
     (module DamageSystem);
@@ -81,10 +81,12 @@ let pipeline : (module SYSTEM) array =
 
 let loop () =
   while not (should_stop ()) do
-    let dt = get_time () in
+    let dt = get_time_delta () in
     Array.iter (fun (module S : SYSTEM) -> S.update dt) pipeline
   done
 ```
+
+Also see the library's [documentation](https://dalps.codeberg.page/ocaml-ecs/ecs/index.html).
 
 The [demos](demos/whacaml/) directory contains a more concrete example of a game employing `ecs` for its logic.
 
